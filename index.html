@@ -1582,13 +1582,16 @@ function printReport(){
   const allOccupied=residents.filter(r=>r.name).sort((a,b)=>a.floor-b.floor||a.code-b.code);
   const exps=expenses[mk()]||[];const totalExps=exps.reduce((a,e)=>a+Number(e.amount),0);
   const opening=getFundOpening();const allKeys=getAllMonthKeys();
-  let running=opening,fundRows='';
+  const futureKeys=getFutureAdvanceKeys();
+  let running=opening;
+  // احسب الشهور العادية
   allKeys.forEach(key=>{
-    const d=getMonthBalance(key);running+=d.balance;const isPos=d.balance>=0;
-    fundRows+=`<tr><td>${MONTHS[d.month]} ${d.year}</td><td style="color:#e65100">${d.collected.toLocaleString()} ج</td>
-      <td style="color:#6a1b9a">${d.exps.toLocaleString()} ج</td>
-      <td style="color:${isPos?'#2e7d32':'#c62828'};font-weight:bold">${isPos?'+':''}${d.balance.toLocaleString()} ج</td>
-      <td style="font-weight:bold">${running.toLocaleString()} ج</td></tr>`;
+    const d=getMonthBalance(key);running+=d.balance;
+  });
+  // احسب الشهور المقدمة
+  futureKeys.forEach(key=>{
+    const collected=Object.values(payments[key]||{}).filter(Boolean).length*MAINTENANCE;
+    running+=collected;
   });
   const allRows=allOccupied.map(r=>{
     const p=isPaid(r.id);const od=getOverdueMonths(r.id);const debt=od*MAINTENANCE;
@@ -1613,7 +1616,8 @@ function printReport(){
   .balance{text-align:center;padding:14px;border:3px solid ${s.balance>=0?'#2e7d32':'#c62828'};border-radius:10px;margin:16px 0}
   .balance .bv{font-size:28px;font-weight:900;color:${s.balance>=0?'#2e7d32':'#c62828'}}
   .fund-box{text-align:center;padding:18px;border:3px solid #0288d1;border-radius:10px;margin-top:8px;background:#f0f9ff}
-  .fund-box .fv{font-size:32px;font-weight:900;color:${running>=0?'#0277bd':'#c62828'}}</style></head>
+  .fund-box .fv{font-size:32px;font-weight:900;color:${running>=0?'#0277bd':'#c62828'}}
+  .fund-box{text-align:center;padding:18px;border:3px solid #0288d1;border-radius:10px;margin-top:16px;background:#f0f9ff}</style></head>
   <body>
   <h1>🏢 عمارة يونانية 5</h1>
   <div class="subtitle">تقرير تحصيل الصيانة - ${MONTHS[selMonth]} ${selYear}</div>
@@ -1628,12 +1632,11 @@ function printReport(){
   <table><tr><th>الدور</th><th>كود الشقة</th><th>الاسم</th><th>الحالة</th><th>المديونية</th></tr>${allRows}</table>
   ${exps.length?`<h2>💰 مصروفات الشهر</h2><table><tr><th>البيان</th><th>المبلغ</th></tr>${expRows}<tr><td style="font-weight:bold">الإجمالي</td><td style="font-weight:bold;color:#6a1b9a">${totalExps.toLocaleString()} ج</td></tr></table>`:''}
   <div class="balance"><div style="font-size:13px;color:#555">رصيد شهر ${MONTHS[selMonth]} ${selYear}</div><div class="bv">${s.balance.toLocaleString()} جنيه</div></div>
-  ${allKeys.length?`<h2>🏦 صندوق العمارة التراكمي</h2>
-  <table><tr><th>الشهر</th><th>المحصّل</th><th>المصروفات</th><th>رصيد الشهر</th><th>الرصيد المتراكم</th></tr>
-  ${opening?`<tr><td colspan="4" style="font-style:italic;color:#555">رصيد افتتاحي</td><td style="font-weight:bold">${opening.toLocaleString()} ج</td></tr>`:''}
-  ${fundRows}</table>
-  <div class="fund-box"><div style="font-size:13px;color:#555;margin-bottom:6px">💰 إجمالي صندوق العمارة حتى الآن</div>
-  <div class="fv">${running.toLocaleString()} جنيه</div></div>`:''}
+  <div class="fund-box">
+    <div style="font-size:13px;color:#555;margin-bottom:6px">💰 إجمالي صندوق العمارة حتى الآن</div>
+    <div class="fv">${running.toLocaleString()} جنيه</div>
+    ${futureKeys.length>0?`<div style="font-size:11px;color:#0288d1;margin-top:6px">⏩ يشمل ${futureKeys.length} شهر مدفوع مقدماً</div>`:''}
+  </div>
   <script>window.onload=()=>window.print()<\/script></body></html>`);
   w.document.close();
 }
