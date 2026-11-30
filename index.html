@@ -367,7 +367,7 @@ input::placeholder{color:#607d8b}
 
 <!-- EXPENSES -->
 <div id="tab-expenses" style="display:none">
-  <div class="box admin-only">
+  <div class="box" id="addExpenseBox">
     <div class="box-title">➕ إضافة مصروف</div>
     <div class="form-row">
       <input id="expLabel" placeholder="البيان (كهرباء، مياه...)"/>
@@ -1199,7 +1199,8 @@ function userPay(id){
 
 // EXPENSES
 function addExpense(){
-  if(currentRole!=='admin')return;
+  const canAdd = currentRole==='admin' || (currentRole==='supervisor' && currentSupervisorPerms.add_expenses);
+  if(!canAdd)return;
   const label=document.getElementById('expLabel').value.trim();
   const amount=document.getElementById('expAmount').value.trim();
   if(!label||!amount)return;
@@ -1209,7 +1210,8 @@ function addExpense(){
   renderExpenses();renderStats();
 }
 function removeExpense(id){
-  if(currentRole!=='admin')return;
+  const canAdd = currentRole==='admin' || (currentRole==='supervisor' && currentSupervisorPerms.add_expenses);
+  if(!canAdd)return;
   const k=mk();expenses[k]=(expenses[k]||[]).filter(e=>e.id!==id);
   save();renderExpenses();renderStats();
 }
@@ -1219,7 +1221,7 @@ function renderExpenses(){
   else{
     list.forEach(e=>{html+=`<div class="exp-item"><div style="font-weight:600;font-size:13px">${e.label}</div>
       <div style="display:flex;align-items:center;gap:8px"><span class="exp-amt">${Number(e.amount).toLocaleString()} ج</span>
-      ${currentRole==='admin'?'<button class="btn-del" onclick="removeExpense('+e.id+')">حذف</button>':''}</div></div>`;});
+      ${(currentRole==='admin'||(currentRole==='supervisor'&&currentSupervisorPerms.add_expenses))?'<button class="btn-del" onclick="removeExpense('+e.id+')">حذف</button>':''}</div></div>`;});
     html+=`<div class="total-row"><span>الإجمالي</span><span style="color:#ab47bc;font-size:16px">${s.exps.toLocaleString()} ج</span></div>`;
   }
   document.getElementById('expenseList').innerHTML=html;
@@ -1836,6 +1838,10 @@ function applyRole(){
   document.querySelectorAll('.admin-only').forEach(el=>{
     el.style.setProperty('display', isAdmin?'':'none', 'important');
   });
+
+  // form إضافة مصروفات
+  const addExpBox=document.getElementById('addExpenseBox');
+  if(addExpBox) addExpBox.style.setProperty('display',(isAdmin||(isSup&&p.add_expenses))?'':'none','important');
 
   // زر إضافة سكان
   const addBtn=document.getElementById('addResidentBtn');
