@@ -791,6 +791,11 @@ input::placeholder{color:#607d8b}
     <label>كود الشقة *</label><input id="mCode" type="number" placeholder="مثال: 21"/>
     <label>الدور *</label><input id="mFloor" type="number" placeholder="مثال: 3" min="1" max="20"/>
     <label>رقم الواتساب</label><input id="mPhone" type="tel" placeholder="مثال: 201012345678"/>
+    <label id="joinDateLabel">📅 تاريخ الانضمام (شهر البداية)</label>
+    <div style="display:flex;gap:8px" id="joinDateRow">
+      <select id="mJoinMonth" style="flex:1;background:#1e3a5f;color:#e8f4f8;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:8px;font-family:Cairo,sans-serif"></select>
+      <select id="mJoinYear" style="flex:1;background:#1e3a5f;color:#e8f4f8;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:8px;font-family:Cairo,sans-serif"></select>
+    </div>
     <div class="modal-btns">
       <button class="btn" onclick="saveResident()">💾 حفظ</button>
       <button class="btn btn-red" onclick="closeModal()">إلغاء</button>
@@ -958,9 +963,23 @@ function getDebt(resId){
 }
 
 function getOverdueMonths(resId){
-  if(!residents.find(r=>r.id===resId&&r.name)) return 0;
+  const r=residents.find(r=>r.id===resId&&r.name);
+  if(!r) return 0;
   const now=new Date();
   const nowVal=now.getFullYear()*12+now.getMonth();
+  // تاريخ الانضمام — لو مش موجود نستخدم أقدم شهر في الداتا
+  let joinVal;
+  if(r.joinYear!==undefined && r.joinMonth!==undefined){
+    joinVal=r.joinYear*12+r.joinMonth;
+  } else {
+    // قديم بدون joinDate — نحسب من أقدم شهر موجود في payments
+    const keys=Object.keys(payments).filter(k=>k.split('-').length===2);
+    if(keys.length){
+      joinVal=Math.min(...keys.map(k=>{const[y,m]=k.split('-').map(Number);return y*12+m;}));
+    } else {
+      joinVal=nowVal;
+    }
+  }
   let months=0;
   Object.keys(payments).forEach(k=>{
     const parts=k.split('-');
@@ -968,7 +987,7 @@ function getOverdueMonths(resId){
     const ky=parseInt(parts[0]), km=parseInt(parts[1]);
     if(isNaN(ky)||isNaN(km)) return;
     const kVal=ky*12+km;
-    if(kVal<=nowVal && !(payments[k]||{})[resId]) months++;
+    if(kVal>=joinVal && kVal<=nowVal && !(payments[k]||{})[resId]) months++;
   });
   return months;
 }
@@ -1659,8 +1678,39 @@ function renderLog(){
 }
 
 // MODAL
-function openAddModal(){if(currentRole!=='admin'&&!(currentRole==='supervisor'&&currentSupervisorPerms.add_resident))return;editingId=null;document.getElementById('modalTitle').textContent='➕ إضافة ساكن';['mName','mCode','mFloor','mPhone'].forEach(id=>document.getElementById(id).value='');document.getElementById('residentModal').classList.add('open')}
-function openEditModal(id){if(currentRole!=='admin'&&!(currentRole==='supervisor'&&currentSupervisorPerms.edit_resident))return;const r=residents.find(x=>x.id===id);if(!r)return;editingId=id;document.getElementById('modalTitle').textContent='✏️ تعديل';document.getElementById('mName').value=r.name;document.getElementById('mCode').value=r.code;document.getElementById('mFloor').value=r.floor;document.getElementById('mPhone').value=r.phone||'';document.getElementById('residentModal').classList.add('open')}
+function openAddModal(){
+  if(currentRole!=='admin'&&!(currentRole==='supervisor'&&currentSupervisorPerms.add_resident))return;
+  editingId=null;
+  document.getElementById('modalTitle').textContent='➕ إضافة ساكن';
+  ['mName','mCode','mFloor','mPhone'].forEach(id=>document.getElementById(id).value='');
+  // تعبئة شهر الانضمام بالشهر الحالي
+  const now=new Date();
+  const ms=document.getElementById('mJoinMonth');
+  const ys=document.getElementById('mJoinYear');
+  if(!ms.options.length){
+    MONTHS.forEach((m,i)=>{const o=document.createElement('option');o.value=i;o.textContent=m;ms.appendChild(o);});
+    for(let y=2024;y<=2030;y++){const o=document.createElement('option');o.value=y;o.textContent=y;ys.appendChild(o);}
+  }
+  ms.value=now.getMonth();
+  ys.value=now.getFullYear();
+  document.getElementById('joinDateLabel').style.display='';
+  document.getElementById('joinDateRow').style.display='';
+  document.getElementById('residentModal').classList.add('open');
+}
+function openEditModal(id){
+  if(currentRole!=='admin'&&!(currentRole==='supervisor'&&currentSupervisorPerms.edit_resident))return;
+  const r=residents.find(x=>x.id===id);if(!r)return;
+  editingId=id;
+  document.getElementById('modalTitle').textContent='✏️ تعديل';
+  document.getElementById('mName').value=r.name;
+  document.getElementById('mCode').value=r.code;
+  document.getElementById('mFloor').value=r.floor;
+  document.getElementById('mPhone').value=r.phone||'';
+  // إخفاء حقل الانضمام عند التعديل
+  document.getElementById('joinDateLabel').style.display='none';
+  document.getElementById('joinDateRow').style.display='none';
+  document.getElementById('residentModal').classList.add('open');
+}
 function closeModal(){document.getElementById('residentModal').classList.remove('open')}
 function saveResident(){
   if(currentRole!=='admin')return;
@@ -1670,7 +1720,11 @@ function saveResident(){
   const phone=document.getElementById('mPhone').value.trim();
   if(!code||!floor){alert('الرجاء إدخال كود الشقة والدور');return}
   if(editingId){residents=residents.map(r=>r.id===editingId?{...r,name,code,floor,phone}:r);}
-  else{residents.push({id:nextId++,code,name,floor,phone})}
+  else{
+    const joinMonth=parseInt(document.getElementById('mJoinMonth').value);
+    const joinYear=parseInt(document.getElementById('mJoinYear').value);
+    residents.push({id:nextId++,code,name,floor,phone,joinYear,joinMonth});
+  }
   save();closeModal();refreshFloorFilter();render();
 }
 function deleteResident(id){
